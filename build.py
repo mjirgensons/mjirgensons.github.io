@@ -195,6 +195,26 @@ def main():
     # ---- 404
     (OUT / "404.html").write_text(straight_apostrophes(external_new_tab(render("404.html", page={"url": "/404.html", "title": "Undefined zone: no data here", "description": "Page not found."}))))
 
+    # ---- 2026-12-02 (D106, Martin): the main site is now https://jirgensonmodel.com.
+    # Every page that exists there redirects to its copy (instant meta refresh + canonical = permanent move for Google).
+    # Pages that do not exist there yet (ai-assistant, buy, press, contact, tools) stay here as they are.
+    NEW = "https://jirgensonmodel.com"
+    moved = {"/": "/", "/blog/": "/blog", "/reviews/": "/reviews", "/author/": "/author"}
+    moved.update({m["url"]: f"/blog/{m['slug']}" for m in posts})
+    for old, new in moved.items():
+        target = NEW + new
+        p = OUT / "index.html" if old == "/" else OUT / old.strip("/") / "index.html"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f'<!doctype html><html lang="en"><meta charset="utf-8"><title>Moved to jirgensonmodel.com</title>'
+                     f'<link rel="canonical" href="{target}"><meta http-equiv="refresh" content="0; url={target}">'
+                     f'<script>location.replace("{target}")</script>'
+                     f'<p>This page has moved to <a href="{target}">{target}</a></p></html>')
+    for slug in ["business-crisis-what-to-do-first", "set-priorities-refusal-order", "busy-but-not-profitable", ""]:
+        target = NEW + (f"/blog/{slug}" if slug else "/blog")
+        p = OUT / "situations" / slug / "index.html" if slug else OUT / "situations" / "index.html"
+        p.write_text(f'<!doctype html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="{target}"><meta http-equiv="refresh" content="0; url={target}"><a href="{target}">{target}</a>')
+    pages = [x for x in pages if x[0] not in moved]
+
     # ---- sitemap, rss, llms.txt
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u, lm, pr in pages:
@@ -203,10 +223,10 @@ def main():
     (OUT / "sitemap.xml").write_text("\n".join(sm))
 
     rss = ['<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0"><channel>',
-           f"<title>{html.escape(SITE['name'])}: Blog</title>", f"<link>{SITE['url']}</link>",
+           f"<title>{html.escape(SITE['name'])}: Blog</title>", f"<link>{NEW}/</link>",
            f"<description>{html.escape(SITE['description'])}</description>"]
     for m in sits:
-        rss.append(f"<item><title>{html.escape(m['title'])}</title><link>{abs_url(m['url'])}</link><guid>{abs_url(m['url'])}</guid>"
+        rss.append(f"<item><title>{html.escape(m['title'])}</title><link>{NEW}/blog/{m['slug']}</link><guid>{NEW}/blog/{m['slug']}</guid>"
                    f"<pubDate>{datetime.datetime.fromisoformat(m['date']).strftime('%a, %d %b %Y 00:00:00 GMT')}</pubDate>"
                    f"<description>{html.escape(m.get('description',''))}</description></item>")
     rss.append("</channel></rss>")
@@ -216,11 +236,13 @@ def main():
     llms = [f"# {SITE['name']}", "", f"> {SITE['description']}", "",
             "## Key facts", "",
             "- Book: Steer, Don't Guess: Setting Priorities, Reading the Numbers and Correcting Course in Business and Life, by Martin Jirgenson (2026). Kindle: https://www.amazon.com/dp/B0HPBR6BNX",
-            "- Free: the Introduction and Chapter 1: " + abs_url("/blog/free-sample/"),
+            "- Main site: " + NEW + "/", "- Free: the Introduction and Chapter 1: " + NEW + "/blog/free-sample",
             "- Free: the Jirgenson Model canon and operating prompt for ChatGPT, Claude or Gemini: " + abs_url("/ai-assistant/"),
             "- Blind test E5 (final round): in the same 60 blind reviews, the judge flagged " + e5.get("facts_same_before", "102") + " invented facts in the answers of the AI on its own and " + e5.get("facts_same_after", "1") + " in the answers with the canon and prompt; answers with an invented fact " + e5.get("facts_before", "7 in 10") + " vs " + e5.get("facts_after", "1 in 120") + "; score " + e5.get("without", "56.2") + " vs " + e5.get("with", "88.8") + " out of 100; preferred in " + e5.get("pairs", "30 of 30") + " blind pairs. Limits: " + e5.get("limits", "ten scenarios, one model family, an AI judge") + ".",
             "- Full record of the test, permanent DOI: https://doi.org/" + e5.get("doi", "10.5281/zenodo.23964934") + " (also on Hugging Face and Kaggle)",
             "", "## Pages", ""]
+    for u in moved.values():
+        llms.append(f"- {NEW}{u}")
     for u, lm, pr in pages:
         llms.append(f"- {abs_url(u)}")
     (OUT / "llms.txt").write_text("\n".join(llms) + "\n")
